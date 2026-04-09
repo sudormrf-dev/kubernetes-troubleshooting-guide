@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import MagicMock, patch
 
 from guides.storage.storage_debug import (
     PVCInfo,
@@ -143,3 +144,52 @@ def test_get_pvc_list_empty_namespace() -> None:
 
     pvcs = get_pvc_list("empty-ns", runner=mock_runner)
     assert pvcs == []
+
+
+def test_get_pvc_list_invalid_json() -> None:
+    pvcs = get_pvc_list("ns", runner=lambda _cmd: "not-json")
+    assert pvcs == []
+
+
+def test_parse_pvc_list_no_volume_name() -> None:
+    """PVC without volumeName should have volume_name=None."""
+    item = {
+        "metadata": {"name": "unbound-pvc", "namespace": "default"},
+        "spec": {
+            "storageClassName": "fast",
+            "accessModes": ["ReadWriteOnce"],
+            # no volumeName key
+        },
+        "status": {"phase": "Pending", "capacity": {}},
+    }
+    pvcs = parse_pvc_list(json.dumps({"items": [item]}))
+    assert len(pvcs) == 1
+    assert pvcs[0].volume_name is None
+    assert pvcs[0].capacity == "?"
+
+
+def test_find_stuck_pvcs_lost_only() -> None:
+    pvcs = [PVCInfo("lost-vol", "ns", PVCStatus.LOST, "standard", "5Gi", [])]
+    stuck = find_stuck_pvcs(pvcs)
+    assert len(stuck) == 1
+    assert stuck[0].name == "lost-vol"
+
+
+def test_parse_pvc_access_modes() -> None:
+    """Access modes should be preserved from spec."""
+    raw = _make_pvc_list_json(
+        _make_pvc_json("rwx-pvc", phase="Bound"),
+    )
+    pvcs = parse_pvc_list(raw)
+    assert pvcs[0].access_modes == ["ReadWriteOnce"]
+
+
+def test_get_pvc_list_uses_default_runner() -> None:
+    """get_pvc_list with no runner should invoke _default_runner via subprocess."""
+    expected_json = _make_pvc_list_json(_make_pvc_json("auto-pvc"))
+    mock_result = MagicMock()
+    mock_result.stdout = expected_json
+    with patch("subprocess.run", return_value=mock_result):
+        pvcs = get_pvc_list("default")
+    assert len(pvcs) == 1
+    assert pvcs[0].name == "auto-pvc"

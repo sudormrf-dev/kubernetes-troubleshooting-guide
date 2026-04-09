@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
 from guides.performance.resource_profiling import (
     NamespaceResourceSummary,
     PodResourceUsage,
@@ -109,3 +111,58 @@ def test_profile_namespace_empty() -> None:
 
     summary = profile_namespace("empty-ns", runner=mock_runner)
     assert summary.pods == []
+
+
+def test_parse_memory_g_si() -> None:
+    """SI Gigabyte (G = 10^9 bytes) in resource_profiling."""
+    result = _parse_memory_mi("1G")
+    assert abs(result - 953.674) < 0.01
+
+
+def test_parse_memory_m_si() -> None:
+    """SI Megabyte (M = 10^6 bytes) in resource_profiling."""
+    result = _parse_memory_mi("1M")
+    assert abs(result - 0.953674) < 0.0001
+
+
+def test_parse_memory_bare_number() -> None:
+    """Bare number falls through to bytes conversion."""
+    result = _parse_memory_mi("1048576")
+    assert abs(result - 1.0) < 0.001
+
+
+def test_parse_top_output_skips_bad_lines() -> None:
+    """Lines that fail value parsing should be silently skipped."""
+    raw = (
+        "NAME  CPU(cores)  MEMORY(bytes)\n"
+        "good  100m  256Mi\n"
+        "bad   notacpu  notamem\n"
+    )
+    pods = parse_top_output(raw, "test")
+    assert len(pods) == 1
+    assert pods[0].pod_name == "good"
+
+
+def test_namespace_summary_empty_pods() -> None:
+    summary = NamespaceResourceSummary(namespace="empty", pods=[])
+    assert summary.total_cpu_millicores == 0.0
+    assert summary.total_memory_mi == 0.0
+    assert summary.top_cpu_consumers == []
+    assert summary.top_memory_consumers == []
+
+
+def test_parse_top_output_short_line_skipped() -> None:
+    """Lines with fewer than 3 columns should be silently skipped."""
+    raw = "NAME  CPU(cores)  MEMORY(bytes)\nshort-line\n"
+    pods = parse_top_output(raw, "test")
+    assert pods == []
+
+
+def test_profile_namespace_uses_default_runner() -> None:
+    """profile_namespace with no runner invokes subprocess via _default_runner."""
+    mock_result = MagicMock()
+    mock_result.stdout = SAMPLE_TOP_OUTPUT
+    with patch("subprocess.run", return_value=mock_result):
+        summary = profile_namespace("default")
+    assert len(summary.pods) == 3
+    assert summary.namespace == "default"

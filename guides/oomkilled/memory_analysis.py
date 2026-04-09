@@ -69,9 +69,11 @@ def parse_memory_value(value: str) -> float:  # noqa: PLR0911
     if value.endswith("M"):
         return float(value[:-1]) * 0.953674
     if value.endswith("K"):
-        return float(value[:-1]) / 1024
-    if value.isdigit():
-        return float(value) / (1024 * 1024)  # bytes to MiB
+        return float(value[:-1]) * 1000 / (1024 * 1024)  # SI kilo: 1K = 1000 bytes
+    try:
+        return float(value) / (1024 * 1024)  # bare bytes (int or float) to MiB
+    except ValueError:
+        pass
     msg = f"Unrecognised memory unit in: {value!r}"
     raise ValueError(msg)
 

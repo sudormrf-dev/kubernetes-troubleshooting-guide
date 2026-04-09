@@ -99,3 +99,29 @@ def test_diagnose_crash_image_pull() -> None:
 
     result = diagnose_crash("bad-image-pod", runner=mock_runner)
     assert result == CrashCause.IMAGE_PULL
+
+
+def test_config_error_env_var() -> None:
+    output = "Error: invalid configuration\nCould not load config"
+    assert parse_crash_cause(output) == CrashCause.CONFIG_ERROR
+
+
+def test_config_error_environment_variable() -> None:
+    output = "Error: environment variable DATABASE_URL is not set"
+    assert parse_crash_cause(output) == CrashCause.CONFIG_ERROR
+
+
+def test_permission_error_exit_126() -> None:
+    output = "Exit Code: 126\n/app/start.sh: Permission denied"
+    assert parse_crash_cause(output) == CrashCause.PERMISSION_ERROR
+
+
+def test_image_pull_back_off_pulling() -> None:
+    output = "Back-off pulling image myrepo/app:latest"
+    assert parse_crash_cause(output) == CrashCause.IMAGE_PULL
+
+
+def test_app_error_exit_code_space_separator() -> None:
+    """exit code with space separator should match APP_ERROR regex."""
+    output = "Container terminated with exit code 2"
+    assert parse_crash_cause(output) == CrashCause.APP_ERROR

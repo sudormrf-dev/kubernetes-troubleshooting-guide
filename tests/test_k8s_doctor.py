@@ -182,3 +182,90 @@ def test_run_doctor_summary_with_issues() -> None:
     assert "CRASH_LOOP" in summary
     assert "OOM_KILLED" in summary
     assert "crash-pod" in summary
+
+
+def test_run_doctor_auto_namespace_discovery() -> None:
+    """run_doctor with namespaces=None should auto-discover via kubectl get namespaces."""
+    pods_json = _make_pod_list(
+        _make_pod("crash-1", waiting_reason="CrashLoopBackOff", restart_count=3),
+    )
+
+    def mock_runner(cmd: str) -> str:
+        if "namespaces" in cmd:
+            return "default kube-system"
+        return pods_json
+
+    report = run_doctor(namespaces=None, runner=mock_runner)
+    assert "default" in report.namespaces_checked
+    assert "kube-system" in report.namespaces_checked
+    assert len(report.issues) == 2  # same crasher pod in both namespaces
+
+
+def test_run_doctor_auto_namespace_empty_response() -> None:
+    """When kubectl returns no namespaces, fall back to default."""
+    def mock_runner(cmd: str) -> str:
+        if "namespaces" in cmd:
+            return ""
+        return _make_pod_list()
+
+    report = run_doctor(namespaces=None, runner=mock_runner)
+    assert report.namespaces_checked == ["default"]
+
+
+def test_run_doctor_namespace_no_pods() -> None:
+    """Namespace with no pods should not add any issues."""
+    empty_json = _make_pod_list()
+    report = run_doctor(namespaces=["empty-ns"], runner=lambda _cmd: empty_json)
+    assert report.issues == []
+    assert "empty-ns" in report.namespaces_checked
+
+
+def test_run_doctor_invalid_json_namespace() -> None:
+    """diagnose_namespace should handle invalid JSON gracefully."""
+    report = run_doctor(namespaces=["bad-ns"], runner=lambda _cmd: "not-json")
+    assert report.issues == []
+
+
+def test_determine_error_state_err_image_pull() -> None:
+    pod = _make_pod("img2", waiting_reason="ErrImagePull")
+    assert _determine_error_state(pod) == PodErrorState.IMAGE_PULL
+
+
+def test_determine_error_state_unknown_reason_healthy() -> None:
+    """A pod with unrecognised waiting reason and Running phase is treated as healthy."""
+    pod = _make_pod("running-pod", phase="Running")
+    assert _determine_error_state(pod) is None
+
+
+def test_diagnostic_report_healthy_count_placeholder() -> None:
+    """healthy_count is a placeholder that returns 0."""
+    report = DiagnosticReport(namespaces_checked=["default"], issues=[])
+    assert report.healthy_count == 0
+
+
+def test_run_doctor_multi_namespace_all_states() -> None:
+    """Exercise all major PodErrorState values across namespaces."""
+    ns_pods = {
+        "ns-crash": _make_pod_list(_make_pod("c", waiting_reason="CrashLoopBackOff")),
+        "ns-oom": _make_pod_list(_make_pod("o", last_terminated_reason="OOMKilled")),
+        "ns-img": _make_pod_list(_make_pod("i", waiting_reason="ImagePullBackOff")),
+        "ns-pend": _make_pod_list(_make_pod("p", phase="Pending")),
+        "ns-fail": _make_pod_list(_make_pod("f", phase="Failed")),
+        "ns-term": _make_pod_list(_make_pod("t", deletion_timestamp="2024-01-01T00:00:00Z")),
+    }
+
+    def mock_runner(cmd: str) -> str:
+        for ns, pods_json in ns_pods.items():
+            if f"-n {ns}" in cmd:
+                return pods_json
+        return _make_pod_list()
+
+    report = run_doctor(namespaces=list(ns_pods.keys()), runner=mock_runner)
+    assert len(report.issues) == 6
+    states = {i.error_state for i in report.issues}
+    assert PodErrorState.CRASH_LOOP in states
+    assert PodErrorState.OOM_KILLED in states
+    assert PodErrorState.IMAGE_PULL in states
+    assert PodErrorState.PENDING in states
+    assert PodErrorState.FAILED in states
+    assert PodErrorState.TERMINATING in states
