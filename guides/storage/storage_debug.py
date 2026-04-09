@@ -6,12 +6,16 @@ and mount failures.
 
 from __future__ import annotations
 
+import argparse
 import json
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class PVCStatus(Enum):
@@ -39,12 +43,13 @@ class PVCInfo:
 
 def _default_runner(cmd: str) -> str:
     """Run a command safely and return stdout."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout
 
@@ -135,37 +140,36 @@ def find_stuck_pvcs(pvcs: list[PVCInfo]) -> list[PVCInfo]:
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Debug PVC/storage issues in a namespace.")
     parser.add_argument("--namespace", "-n", default="default")
     args = parser.parse_args()
 
     pvcs = get_pvc_list(args.namespace)
     if not pvcs:
-        print(f"No PVCs found in namespace '{args.namespace}'.")
+        print(f"No PVCs found in namespace '{args.namespace}'.")  # noqa: T201
         return
 
-    print(f"\nPVCs in '{args.namespace}':")
-    print(f"{'NAME':<40} {'STATUS':<10} {'CAPACITY':<10} {'STORAGE CLASS':<25} {'VOLUME'}")
-    print("-" * 110)
+    print(f"\nPVCs in '{args.namespace}':")  # noqa: T201
+    header = f"{'NAME':<40} {'STATUS':<10} {'CAPACITY':<10} {'STORAGE CLASS':<25} {'VOLUME'}"
+    print(header)  # noqa: T201
+    print("-" * 110)  # noqa: T201
     for p in pvcs:
         vol = p.volume_name or "-"
-        print(
+        print(  # noqa: T201
             f"{p.name:<40} {p.status.name:<10} {p.capacity:<10} {p.storage_class:<25} {vol}"
         )
 
     stuck = find_stuck_pvcs(pvcs)
     if stuck:
-        print(f"\n{len(stuck)} PVC(s) not in Bound state:")
+        print(f"\n{len(stuck)} PVC(s) not in Bound state:")  # noqa: T201
         for p in stuck:
-            print(f"  {p.name} ({p.status.name})")
-        print("\nTroubleshooting:")
-        print("  kubectl describe pvc <name> -n <ns>   # Check events")
-        print("  kubectl get sc                         # Check StorageClasses")
-        print("  kubectl get pv -o wide                 # Check available PVs")
+            print(f"  {p.name} ({p.status.name})")  # noqa: T201
+        print("\nTroubleshooting:")  # noqa: T201
+        print("  kubectl describe pvc <name> -n <ns>   # Check events")  # noqa: T201
+        print("  kubectl get sc                         # Check StorageClasses")  # noqa: T201
+        print("  kubectl get pv -o wide                 # Check available PVs")  # noqa: T201
     else:
-        print("\nAll PVCs are Bound.")
+        print("\nAll PVCs are Bound.")  # noqa: T201
 
 
 if __name__ == "__main__":

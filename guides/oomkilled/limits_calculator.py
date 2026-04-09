@@ -6,8 +6,12 @@ with configurable safety margins to prevent OOMKilled events.
 
 from __future__ import annotations
 
+import argparse
 import math
 from dataclasses import dataclass
+
+_MAX_SAFETY_MARGIN = 10
+_NICE_BOUNDARY_MI = 128.0
 
 
 @dataclass
@@ -49,9 +53,9 @@ def calculate_limits(
 
     The recommendation uses these rules:
 
-    1. **Limit** = observed × (1 + safety_margin), rounded up to a power of 2
+    1. **Limit** = observed x (1 + safety_margin), rounded up to a power of 2
        for nicer values when the result is >= 128 Mi.
-    2. **Request** = limit × request_ratio (request should be lower than limit).
+    2. **Request** = limit x request_ratio (request should be lower than limit).
 
     Args:
         observed_mi: Peak observed memory usage in MiB.
@@ -66,16 +70,23 @@ def calculate_limits(
         ValueError: If ``observed_mi`` is not positive, or margins are out of range.
     """
     if observed_mi <= 0:
-        raise ValueError(f"observed_mi must be positive, got {observed_mi}")
-    if not 0 < safety_margin < 10:
-        raise ValueError(f"safety_margin must be between 0 and 10, got {safety_margin}")
+        msg = f"observed_mi must be positive, got {observed_mi}"
+        raise ValueError(msg)
+    if not 0 < safety_margin < _MAX_SAFETY_MARGIN:
+        msg = f"safety_margin must be between 0 and {_MAX_SAFETY_MARGIN}, got {safety_margin}"
+        raise ValueError(msg)
     if not 0 < request_ratio <= 1.0:
-        raise ValueError(f"request_ratio must be between 0 and 1, got {request_ratio}")
+        msg = f"request_ratio must be between 0 and 1, got {request_ratio}"
+        raise ValueError(msg)
 
     raw_limit = observed_mi * (1 + safety_margin)
 
     # Round up to a "nice" power-of-2 boundary for limits >= 128 Mi
-    limit_mi = _round_up_to_nice_boundary(raw_limit) if raw_limit >= 128 else math.ceil(raw_limit)
+    limit_mi = (
+        _round_up_to_nice_boundary(raw_limit)
+        if raw_limit >= _NICE_BOUNDARY_MI
+        else math.ceil(raw_limit)
+    )
 
     request_mi = limit_mi * request_ratio
 
@@ -91,7 +102,7 @@ def _round_up_to_nice_boundary(value_mi: float) -> float:
     """Round a MiB value up to the next standard memory boundary.
 
     Standard boundaries: 128, 256, 384, 512, 640, 768, 896, 1024,
-    1280, 1536, 1792, 2048, 2560, 3072, 4096 … (multiples of 128 Mi).
+    1280, 1536, 1792, 2048, 2560, 3072, 4096 ... (multiples of 128 Mi).
 
     Args:
         value_mi: Raw value in MiB.
@@ -124,8 +135,6 @@ def suggest_limits_table(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Calculate Kubernetes memory limits from observed usage."
     )
@@ -145,13 +154,13 @@ def main() -> None:
 
     rec = calculate_limits(args.observed_mb, args.safety_margin)
 
-    print(f"\nObserved usage:    {rec.observed_mi:.1f} Mi")
-    print(f"Safety margin:     {rec.safety_margin:.0%}")
-    print(f"Recommended request: {rec.recommended_request_str}")
-    print(f"Recommended limit:   {rec.recommended_limit_str}")
-    print()
-    print("YAML snippet:")
-    print(rec.as_yaml())
+    print(f"\nObserved usage:    {rec.observed_mi:.1f} Mi")  # noqa: T201
+    print(f"Safety margin:     {rec.safety_margin:.0%}")  # noqa: T201
+    print(f"Recommended request: {rec.recommended_request_str}")  # noqa: T201
+    print(f"Recommended limit:   {rec.recommended_limit_str}")  # noqa: T201
+    print()  # noqa: T201
+    print("YAML snippet:")  # noqa: T201
+    print(rec.as_yaml())  # noqa: T201
 
 
 if __name__ == "__main__":

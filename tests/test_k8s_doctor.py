@@ -14,20 +14,17 @@ from scripts.k8s_doctor import (
 )
 
 # ---------------------------------------------------------------------------
-# Fixtures — synthetic pod JSON items
+# Fixtures -- synthetic pod JSON items
 # ---------------------------------------------------------------------------
 
-def _make_pod(
-    name: str,
-    phase: str = "Running",
+def _make_cs(
     waiting_reason: str = "",
     terminated_reason: str = "",
     last_terminated_reason: str = "",
     restart_count: int = 0,
-    deletion_timestamp: str | None = None,
-) -> dict:
-    """Build a minimal pod JSON dict for testing."""
-    cs: dict = {
+) -> dict:  # type: ignore[type-arg]
+    """Build a container-status dict."""
+    cs: dict = {  # type: ignore[type-arg]
         "name": "main",
         "restartCount": restart_count,
         "state": {},
@@ -39,11 +36,23 @@ def _make_pod(
         cs["state"]["terminated"] = {"reason": terminated_reason, "exitCode": 1}
     if last_terminated_reason:
         cs["lastState"]["terminated"] = {"reason": last_terminated_reason, "exitCode": 137}
+    return cs
 
-    metadata: dict = {"name": name, "namespace": "default"}
+
+def _make_pod(
+    name: str,
+    phase: str = "Running",
+    waiting_reason: str = "",
+    terminated_reason: str = "",
+    last_terminated_reason: str = "",
+    restart_count: int = 0,
+    deletion_timestamp: str | None = None,
+) -> dict:  # type: ignore[type-arg]
+    """Build a minimal pod JSON dict for testing."""
+    cs = _make_cs(waiting_reason, terminated_reason, last_terminated_reason, restart_count)
+    metadata: dict = {"name": name, "namespace": "default"}  # type: ignore[type-arg]
     if deletion_timestamp:
         metadata["deletionTimestamp"] = deletion_timestamp
-
     return {
         "metadata": metadata,
         "status": {
@@ -96,7 +105,7 @@ def test_healthy_pod_returns_none() -> None:
 # diagnose_namespace tests
 # ---------------------------------------------------------------------------
 
-def _make_pod_list(*pods: dict) -> str:
+def _make_pod_list(*pods: dict) -> str:  # type: ignore[type-arg]
     """Serialise a list of pod dicts as kubectl JSON output."""
     return json.dumps({"items": list(pods)})
 
@@ -108,7 +117,7 @@ def test_diagnose_namespace_finds_all_errors() -> None:
         _make_pod("ok-pod", phase="Running"),
     )
 
-    issues = diagnose_namespace("default", runner=lambda cmd: pods_json)
+    issues = diagnose_namespace("default", runner=lambda _cmd: pods_json)
     assert len(issues) == 2
     names = {i.name for i in issues}
     assert "crash-pod" in names
@@ -120,7 +129,7 @@ def test_diagnose_namespace_no_issues() -> None:
         _make_pod("ok-1"),
         _make_pod("ok-2"),
     )
-    issues = diagnose_namespace("default", runner=lambda cmd: pods_json)
+    issues = diagnose_namespace("default", runner=lambda _cmd: pods_json)
     assert issues == []
 
 
@@ -128,7 +137,7 @@ def test_diagnose_namespace_restart_count_tracked() -> None:
     pods_json = _make_pod_list(
         _make_pod("crasher", waiting_reason="CrashLoopBackOff", restart_count=42)
     )
-    issues = diagnose_namespace("default", runner=lambda cmd: pods_json)
+    issues = diagnose_namespace("default", runner=lambda _cmd: pods_json)
     assert issues[0].restart_count == 42
 
 

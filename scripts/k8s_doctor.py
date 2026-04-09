@@ -1,4 +1,4 @@
-"""k8s_doctor — One-shot Kubernetes cluster diagnostic script.
+"""k8s_doctor -- One-shot Kubernetes cluster diagnostic script.
 
 Checks all pods across all (or a specific) namespace for error states
 and outputs a categorised report with suggested remediation.
@@ -6,12 +6,16 @@ and outputs a categorised report with suggested remediation.
 
 from __future__ import annotations
 
+import argparse
 import json
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class PodErrorState(Enum):
@@ -37,6 +41,10 @@ _REASON_MAP: dict[str, PodErrorState] = {
     "Terminating": PodErrorState.TERMINATING,
 }
 
+_FINALIZERS_CMD = (
+    "kubectl get pod <pod> -o jsonpath='{.metadata.finalizers}'"
+)
+
 _REMEDIATION: dict[PodErrorState, str] = {
     PodErrorState.CRASH_LOOP: (
         "Run: python guides/01_crashloopbackoff/diagnosis_script.py --pod <name>"
@@ -47,7 +55,7 @@ _REMEDIATION: dict[PodErrorState, str] = {
     PodErrorState.IMAGE_PULL: "Verify image tag and imagePullSecrets.",
     PodErrorState.PENDING: "Check node resources and PVC binding.",
     PodErrorState.FAILED: "Run: kubectl logs <pod> -n <ns> --previous",
-    PodErrorState.TERMINATING: "Check for finalizers: kubectl get pod <pod> -o jsonpath='{.metadata.finalizers}'",
+    PodErrorState.TERMINATING: f"Check for finalizers: {_FINALIZERS_CMD}",
     PodErrorState.UNKNOWN_ERROR: "Run: kubectl describe pod <pod> -n <ns>",
 }
 
@@ -72,7 +80,7 @@ class DiagnosticReport:
 
     @property
     def healthy_count(self) -> int:
-        """Number of pods without issues (not directly tracked here — placeholder)."""
+        """Number of pods without issues (not directly tracked here -- placeholder)."""
         return 0
 
     def summary(self) -> str:
@@ -91,11 +99,11 @@ class DiagnosticReport:
             by_state.setdefault(issue.error_state, []).append(issue)
 
         for state, pods in sorted(by_state.items(), key=lambda x: x[0].name):
-            lines.append(f"  [{state.name}] — {len(pods)} pod(s)")
+            lines.append(f"  [{state.name}] -- {len(pods)} pod(s)")
             for p in pods:
                 restart_info = f" (restarts: {p.restart_count})" if p.restart_count else ""
-                lines.append(f"    • {p.namespace}/{p.name}{restart_info}")
-            lines.append(f"    → {_REMEDIATION[state]}")
+                lines.append(f"    * {p.namespace}/{p.name}{restart_info}")
+            lines.append(f"    -> {_REMEDIATION[state]}")
             lines.append("")
 
         return "\n".join(lines)
@@ -103,12 +111,13 @@ class DiagnosticReport:
 
 def _default_runner(cmd: str) -> str:
     """Execute a command safely."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout
 
@@ -245,8 +254,6 @@ def run_doctor(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="k8s-doctor: one-shot Kubernetes cluster diagnostic."
     )
@@ -260,8 +267,8 @@ def main() -> None:
     namespaces = [args.namespace] if args.namespace else None
     report = run_doctor(namespaces=namespaces)
 
-    print("\n=== k8s-doctor report ===\n")
-    print(report.summary())
+    print("\n=== k8s-doctor report ===\n")  # noqa: T201
+    print(report.summary())  # noqa: T201
 
 
 if __name__ == "__main__":

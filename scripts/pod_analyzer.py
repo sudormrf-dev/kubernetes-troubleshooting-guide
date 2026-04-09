@@ -1,4 +1,4 @@
-"""Pod analyzer — batch pod error categorization.
+"""Pod analyzer -- batch pod error categorization.
 
 Analyses all pods in a namespace and groups them by error type,
 providing a quick triage view for on-call engineers.
@@ -6,11 +6,15 @@ providing a quick triage view for on-call engineers.
 
 from __future__ import annotations
 
+import argparse
 import json
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 from scripts.k8s_doctor import PodIssue, _determine_error_state, _get_restart_count
 
@@ -32,7 +36,7 @@ class PodAnalysisResult:
     def report(self) -> str:
         """Return a compact triage report."""
         lines = [
-            f"Pod Analysis — Namespace: {self.namespace}",
+            f"Pod Analysis -- Namespace: {self.namespace}",
             f"Total: {self.total_pods}  Healthy: {self.healthy_pods}  Issues: {self.total_issues}",
             "",
         ]
@@ -42,19 +46,19 @@ class PodAnalysisResult:
 
         for state_name, pods in sorted(self.issues_by_type.items()):
             lines.append(f"{state_name} ({len(pods)}):")
-            for p in pods:
-                lines.append(f"  • {p.name}  restarts={p.restart_count}")
+            lines.extend(f"  * {p.name}  restarts={p.restart_count}" for p in pods)
         return "\n".join(lines)
 
 
 def _default_runner(cmd: str) -> str:
     """Execute a command safely."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout
 
@@ -112,14 +116,12 @@ def analyze_pods(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Analyse and categorise pod errors.")
     parser.add_argument("--namespace", "-n", default="default")
     args = parser.parse_args()
 
     result = analyze_pods(args.namespace)
-    print(result.report())
+    print(result.report())  # noqa: T201
 
 
 if __name__ == "__main__":

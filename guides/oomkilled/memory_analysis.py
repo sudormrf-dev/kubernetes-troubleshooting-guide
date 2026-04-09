@@ -6,10 +6,17 @@ relative to configured limits.
 
 from __future__ import annotations
 
+import argparse
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_NEAR_LIMIT_THRESHOLD = 0.8
+_MIN_TOP_COLUMNS = 3
 
 
 @dataclass
@@ -24,7 +31,7 @@ class PodMemoryInfo:
 
     @property
     def usage_ratio(self) -> float | None:
-        """Return memory usage as a fraction of limit (0.0–1.0+), or None if no limit set."""
+        """Return memory usage as a fraction of limit (0.0-1.0+), or None if no limit set."""
         if self.memory_limit_mi is None or self.memory_limit_mi == 0:
             return None
         return self.memory_usage_mi / self.memory_limit_mi
@@ -33,13 +40,13 @@ class PodMemoryInfo:
     def is_near_limit(self) -> bool:
         """Return True if memory usage exceeds 80% of the limit."""
         ratio = self.usage_ratio
-        return ratio is not None and ratio >= 0.8
+        return ratio is not None and ratio >= _NEAR_LIMIT_THRESHOLD
 
 
-def parse_memory_value(value: str) -> float:
+def parse_memory_value(value: str) -> float:  # noqa: PLR0911
     """Convert a Kubernetes memory string to mebibytes.
 
-    Supports: Mi, Gi, Ki, m (millicores — ignored), bare numbers (bytes).
+    Supports: Mi, Gi, Ki, m (millicores -- ignored), bare numbers (bytes).
 
     Args:
         value: Memory string such as ``"256Mi"``, ``"1Gi"``, ``"512Ki"``.
@@ -65,7 +72,8 @@ def parse_memory_value(value: str) -> float:
         return float(value[:-1]) / 1024
     if value.isdigit():
         return float(value) / (1024 * 1024)  # bytes to MiB
-    raise ValueError(f"Unrecognised memory unit in: {value!r}")
+    msg = f"Unrecognised memory unit in: {value!r}"
+    raise ValueError(msg)
 
 
 def parse_kubectl_top_output(raw: str, namespace: str = "default") -> list[PodMemoryInfo]:
@@ -93,7 +101,7 @@ def parse_kubectl_top_output(raw: str, namespace: str = "default") -> list[PodMe
             continue
 
         parts = line.split()
-        if len(parts) < 3:
+        if len(parts) < _MIN_TOP_COLUMNS:
             continue
 
         pod_name = parts[0]
@@ -119,12 +127,13 @@ def parse_kubectl_top_output(raw: str, namespace: str = "default") -> list[PodMe
 
 def _default_runner(cmd: str) -> str:
     """Execute a command safely and return its stdout+stderr."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout + result.stderr
 
@@ -167,8 +176,6 @@ def report_high_memory_pods(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Analyse memory usage for pods.")
     parser.add_argument("--namespace", "-n", default="default")
     parser.add_argument(
@@ -181,21 +188,27 @@ def main() -> None:
 
     pods = fetch_memory_usage(args.namespace)
     if not pods:
-        print(f"No pods found in namespace '{args.namespace}' (metrics-server required).")
+        print(  # noqa: T201
+            f"No pods found in namespace '{args.namespace}' (metrics-server required)."
+        )
         return
 
-    print(f"\nMemory usage for namespace '{args.namespace}':")
-    print(f"{'POD':<50} {'USAGE (Mi)':>12} {'LIMIT (Mi)':>12} {'RATIO':>8}")
-    print("-" * 88)
+    print(f"\nMemory usage for namespace '{args.namespace}':")  # noqa: T201
+    print(f"{'POD':<50} {'USAGE (Mi)':>12} {'LIMIT (Mi)':>12} {'RATIO':>8}")  # noqa: T201
+    print("-" * 88)  # noqa: T201
     for pod in pods:
         limit_str = f"{pod.memory_limit_mi:.1f}" if pod.memory_limit_mi else "N/A"
         ratio_str = f"{pod.usage_ratio:.1%}" if pod.usage_ratio is not None else "N/A"
-        flag = " ⚠" if pod.is_near_limit else ""
-        print(f"{pod.pod_name:<50} {pod.memory_usage_mi:>12.1f} {limit_str:>12} {ratio_str:>8}{flag}")
+        flag = " !" if pod.is_near_limit else ""
+        line = (
+            f"{pod.pod_name:<50} {pod.memory_usage_mi:>12.1f}"
+            f" {limit_str:>12} {ratio_str:>8}{flag}"
+        )
+        print(line)  # noqa: T201
 
     high = report_high_memory_pods(pods, args.threshold)
     if high:
-        print(f"\n{len(high)} pod(s) above {args.threshold:.0%} memory threshold.")
+        print(f"\n{len(high)} pod(s) above {args.threshold:.0%} memory threshold.")  # noqa: T201
 
 
 if __name__ == "__main__":

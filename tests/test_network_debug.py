@@ -29,7 +29,7 @@ def test_dns_resolution_success() -> None:
 
 
 def test_dns_resolution_failure() -> None:
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         return "", "server can't find broken.svc: NXDOMAIN", 1
 
     result = check_dns_resolution("my-pod", "default", hostname="broken.svc", runner=mock_runner)
@@ -52,7 +52,7 @@ def test_http_connectivity_success() -> None:
 
 
 def test_http_connectivity_failure() -> None:
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         return "", "Connection refused", 7
 
     result = check_http_connectivity(
@@ -67,7 +67,7 @@ def test_http_connectivity_failure() -> None:
 # ---------------------------------------------------------------------------
 
 def test_tcp_port_open() -> None:
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         return "Connection to redis 6379 port [tcp/*] succeeded!", "", 0
 
     result = check_tcp_port("my-pod", "default", host="redis", port=6379, runner=mock_runner)
@@ -75,7 +75,7 @@ def test_tcp_port_open() -> None:
 
 
 def test_tcp_port_closed() -> None:
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         return "", "nc: Connection refused", 1
 
     result = check_tcp_port("my-pod", "default", host="ghost", port=9999, runner=mock_runner)
@@ -87,7 +87,7 @@ def test_tcp_port_closed() -> None:
 # ---------------------------------------------------------------------------
 
 def test_run_full_diagnostic_dns_only() -> None:
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         return "Address: 10.0.0.1", "", 0
 
     results = run_full_network_diagnostic("pod", "ns", runner=mock_runner)
@@ -99,7 +99,7 @@ def test_run_full_diagnostic_dns_only() -> None:
 def test_run_full_diagnostic_all_tests() -> None:
     call_count = [0]
 
-    def mock_runner(cmd: str) -> tuple[str, str, int]:
+    def mock_runner(_cmd: str) -> tuple[str, str, int]:
         call_count[0] += 1
         return "OK", "", 0
 
@@ -150,7 +150,7 @@ def test_parse_network_policy_with_rules() -> None:
 
 
 def test_check_network_policies_empty() -> None:
-    def mock_runner(cmd: str) -> str:
+    def mock_runner(_cmd: str) -> str:
         return '{"items": []}'
 
     result = check_network_policies("default", runner=mock_runner)

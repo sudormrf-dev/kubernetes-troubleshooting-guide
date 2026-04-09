@@ -94,7 +94,7 @@ def test_diagnose_crash_default_namespace() -> None:
 
 
 def test_diagnose_crash_image_pull() -> None:
-    def mock_runner(cmd: str) -> str:
+    def mock_runner(_cmd: str) -> str:
         return "Reason: ErrImagePull\nFailed to pull image nginx:broken"
 
     result = diagnose_crash("bad-image-pod", runner=mock_runner)

@@ -6,12 +6,15 @@ apply to a given pod and summarise their ingress/egress rules.
 
 from __future__ import annotations
 
+import argparse
 import json
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass
@@ -39,11 +42,11 @@ class NetworkPolicyAnalysis:
         """Return a human-readable summary of this policy."""
         lines = [f"NetworkPolicy: {self.name}"]
         if self.blocks_all_ingress:
-            lines.append("  ⚠ Blocks ALL ingress (no ingress rules defined)")
+            lines.append("  ! Blocks ALL ingress (no ingress rules defined)")
         else:
             lines.append(f"  Ingress rules: {len(self.ingress_rules)}")
         if self.blocks_all_egress:
-            lines.append("  ⚠ Blocks ALL egress (no egress rules defined)")
+            lines.append("  ! Blocks ALL egress (no egress rules defined)")
         else:
             lines.append(f"  Egress rules: {len(self.egress_rules)}")
         return "\n".join(lines)
@@ -51,12 +54,13 @@ class NetworkPolicyAnalysis:
 
 def _default_runner(cmd: str) -> str:
     """Run a command safely and return stdout."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout
 
@@ -100,29 +104,26 @@ def parse_network_policy(policy_json: dict[str, Any]) -> NetworkPolicyAnalysis:
     spec = policy_json.get("spec", {})
     policy_types = spec.get("policyTypes", [])
 
-    ingress_rules = []
-    egress_rules = []
-
     raw_ingress = spec.get("ingress", [])
     raw_egress = spec.get("egress", [])
 
-    for rule in raw_ingress:
-        ingress_rules.append(
-            NetworkPolicyRule(
-                direction="ingress",
-                ports=_parse_ports(rule.get("ports", [])),
-                peers=_parse_peers(rule.get("from", [])),
-            )
+    ingress_rules = [
+        NetworkPolicyRule(
+            direction="ingress",
+            ports=_parse_ports(rule.get("ports", [])),
+            peers=_parse_peers(rule.get("from", [])),
         )
+        for rule in raw_ingress
+    ]
 
-    for rule in raw_egress:
-        egress_rules.append(
-            NetworkPolicyRule(
-                direction="egress",
-                ports=_parse_ports(rule.get("ports", [])),
-                peers=_parse_peers(rule.get("to", [])),
-            )
+    egress_rules = [
+        NetworkPolicyRule(
+            direction="egress",
+            ports=_parse_ports(rule.get("ports", [])),
+            peers=_parse_peers(rule.get("to", [])),
         )
+        for rule in raw_egress
+    ]
 
     blocks_all_ingress = "Ingress" in policy_types and not raw_ingress
     blocks_all_egress = "Egress" in policy_types and not raw_egress
@@ -167,25 +168,26 @@ def check_network_policies(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Analyse NetworkPolicies in a namespace.")
     parser.add_argument("--namespace", "-n", default="default")
     args = parser.parse_args()
 
     policies = check_network_policies(args.namespace)
     if not policies:
-        print(f"No NetworkPolicies found in namespace '{args.namespace}'.")
+        print(f"No NetworkPolicies found in namespace '{args.namespace}'.")  # noqa: T201
         return
 
-    print(f"\nNetworkPolicies in '{args.namespace}':")
+    print(f"\nNetworkPolicies in '{args.namespace}':")  # noqa: T201
     for p in policies:
-        print()
-        print(p.summary())
+        print()  # noqa: T201
+        print(p.summary())  # noqa: T201
 
     blocking = [p for p in policies if p.blocks_all_ingress or p.blocks_all_egress]
     if blocking:
-        print(f"\n⚠  {len(blocking)} policy/policies block all traffic on at least one direction.")
+        count = len(blocking)
+        print(  # noqa: T201
+            f"\n!  {count} policy/policies block all traffic on at least one direction."
+        )
 
 
 if __name__ == "__main__":

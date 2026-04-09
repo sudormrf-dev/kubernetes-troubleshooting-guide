@@ -6,10 +6,16 @@ and identifies resource bottlenecks.
 
 from __future__ import annotations
 
+import argparse
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_MIN_TOP_COLUMNS = 3
 
 
 @dataclass
@@ -88,12 +94,13 @@ def _parse_memory_mi(value: str) -> float:
 
 def _default_runner(cmd: str) -> str:
     """Run command safely and return stdout."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout
 
@@ -113,7 +120,7 @@ def parse_top_output(raw: str, namespace: str) -> list[PodResourceUsage]:
         if line.startswith("NAME") or not line.strip():
             continue
         parts = line.split()
-        if len(parts) < 3:
+        if len(parts) < _MIN_TOP_COLUMNS:
             continue
         try:
             results.append(
@@ -152,8 +159,6 @@ def profile_namespace(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Profile resource usage in a namespace.")
     parser.add_argument("--namespace", "-n", default="default")
     parser.add_argument("--top", type=int, default=5, help="Show top N consumers")
@@ -162,20 +167,20 @@ def main() -> None:
     summary = profile_namespace(args.namespace)
 
     if not summary.pods:
-        print(f"No pods found in '{args.namespace}' (metrics-server required).")
+        print(f"No pods found in '{args.namespace}' (metrics-server required).")  # noqa: T201
         return
 
-    print(f"\nNamespace: {args.namespace}")
-    print(f"Total CPU:    {summary.total_cpu_millicores:.0f}m")
-    print(f"Total Memory: {summary.total_memory_mi:.1f} Mi")
+    print(f"\nNamespace: {args.namespace}")  # noqa: T201
+    print(f"Total CPU:    {summary.total_cpu_millicores:.0f}m")  # noqa: T201
+    print(f"Total Memory: {summary.total_memory_mi:.1f} Mi")  # noqa: T201
 
-    print(f"\nTop {args.top} CPU consumers:")
+    print(f"\nTop {args.top} CPU consumers:")  # noqa: T201
     for p in summary.top_cpu_consumers[: args.top]:
-        print(f"  {p.pod_name:<50} {p.cpu_millicores:.0f}m")
+        print(f"  {p.pod_name:<50} {p.cpu_millicores:.0f}m")  # noqa: T201
 
-    print(f"\nTop {args.top} Memory consumers:")
+    print(f"\nTop {args.top} Memory consumers:")  # noqa: T201
     for p in summary.top_memory_consumers[: args.top]:
-        print(f"  {p.pod_name:<50} {p.memory_mi:.1f} Mi")
+        print(f"  {p.pod_name:<50} {p.memory_mi:.1f} Mi")  # noqa: T201
 
 
 if __name__ == "__main__":

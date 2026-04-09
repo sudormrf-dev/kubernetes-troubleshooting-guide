@@ -6,10 +6,14 @@ Wraps ``kubectl exec`` commands to run common network diagnostics
 
 from __future__ import annotations
 
+import argparse
 import shlex
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass
@@ -36,12 +40,13 @@ def _default_runner(cmd: str) -> tuple[str, str, int]:
     Returns:
         Tuple of (stdout, stderr, returncode).
     """
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=60,
+        check=False,
     )
     return result.stdout, result.stderr, result.returncode
 
@@ -216,8 +221,6 @@ def run_full_network_diagnostic(
 
 def main() -> None:
     """CLI entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(description="Run network diagnostics for a pod.")
     parser.add_argument("--pod", required=True)
     parser.add_argument("--namespace", "-n", default="default")
@@ -232,15 +235,17 @@ def main() -> None:
         target_url=args.url,
     )
 
-    print(f"\nNetwork diagnostic for pod '{args.pod}' in '{args.namespace}':")
+    print(f"\nNetwork diagnostic for pod '{args.pod}' in '{args.namespace}':")  # noqa: T201
     for r in results:
-        print(f"  {r}")
+        print(f"  {r}")  # noqa: T201
 
     failed = [r for r in results if not r.success]
     if failed:
-        print(f"\n{len(failed)} test(s) failed. Check NetworkPolicies and service endpoints.")
+        print(  # noqa: T201
+            f"\n{len(failed)} test(s) failed. Check NetworkPolicies and service endpoints."
+        )
     else:
-        print("\nAll network tests passed.")
+        print("\nAll network tests passed.")  # noqa: T201
 
 
 if __name__ == "__main__":

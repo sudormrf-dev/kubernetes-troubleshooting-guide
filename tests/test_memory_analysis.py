@@ -32,7 +32,7 @@ def test_parse_ki() -> None:
 
 
 def test_parse_invalid_unit() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unrecognised memory unit"):
         parse_memory_value("100Zi")
 
 
@@ -88,13 +88,13 @@ def test_calculate_limits_basic() -> None:
 
 def test_calculate_limits_rounds_to_nice_boundary() -> None:
     rec = calculate_limits(300.0, safety_margin=0.33)
-    # 300 * 1.33 = 399 → rounds to 512 (next multiple of 128)
+    # 300 * 1.33 = 399 -> rounds to 512 (next multiple of 128)
     assert rec.recommended_limit_mi % 128 == 0
 
 
 def test_calculate_limits_small_value() -> None:
     rec = calculate_limits(50.0, safety_margin=0.5)
-    # 50 * 1.5 = 75 → < 128 Mi, should still be valid
+    # 50 * 1.5 = 75 -> < 128 Mi, should still be valid
     assert rec.recommended_limit_mi >= 75
 
 
@@ -107,10 +107,10 @@ def test_calculate_limits_yaml_output() -> None:
 
 
 def test_calculate_limits_invalid_input() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="observed_mi must be positive"):
         calculate_limits(-10.0)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="observed_mi must be positive"):
         calculate_limits(0.0)
 
 

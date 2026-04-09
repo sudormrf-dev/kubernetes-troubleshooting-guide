@@ -6,11 +6,15 @@ root cause as a CrashCause enum value.
 
 from __future__ import annotations
 
+import argparse
 import re
 import shlex
 import subprocess
-from collections.abc import Callable
 from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class CrashCause(Enum):
@@ -38,17 +42,18 @@ def _default_runner(cmd: str) -> str:
     Raises:
         subprocess.CalledProcessError: If the command exits with non-zero status.
     """
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         shlex.split(cmd),
         capture_output=True,
         text=True,
         shell=False,
         timeout=30,
+        check=False,
     )
     return result.stdout + result.stderr
 
 
-def parse_crash_cause(describe_output: str) -> CrashCause:
+def parse_crash_cause(describe_output: str) -> CrashCause:  # noqa: PLR0911
     """Parse kubectl describe pod output and determine the crash cause.
 
     The function checks for well-known patterns in order of specificity.
@@ -91,7 +96,7 @@ def parse_crash_cause(describe_output: str) -> CrashCause:
     if "liveness probe failed" in text or "readiness probe failed" in text:
         return CrashCause.LIVENESS_PROBE
 
-    # Permission errors — exit code 126 (not executable) or 128 (invalid exit code)
+    # Permission errors -- exit code 126 (not executable) or 128 (invalid exit code)
     # or explicit permission denied messages
     if any(
         kw in text
@@ -105,7 +110,7 @@ def parse_crash_cause(describe_output: str) -> CrashCause:
     ):
         return CrashCause.PERMISSION_ERROR
 
-    # Config / env errors — broad catch for misconfiguration
+    # Config / env errors -- broad catch for misconfiguration
     if any(
         kw in text
         for kw in (
@@ -118,7 +123,7 @@ def parse_crash_cause(describe_output: str) -> CrashCause:
     ):
         return CrashCause.CONFIG_ERROR
 
-    # Generic application crash — non-zero exit but no specific pattern
+    # Generic application crash -- non-zero exit but no specific pattern
     if re.search(r"exit code[:\s]+[1-9]\d*", text):
         return CrashCause.APP_ERROR
 
@@ -155,8 +160,6 @@ def diagnose_crash(
 
 def main() -> None:
     """CLI entry point for standalone use."""
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Diagnose CrashLoopBackOff root cause for a pod."
     )
@@ -165,7 +168,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cause = diagnose_crash(args.pod, args.namespace)
-    print(f"Diagnosed cause for pod '{args.pod}': {cause.name}")
+    print(f"Diagnosed cause for pod '{args.pod}': {cause.name}")  # noqa: T201
 
     suggestions = {
         CrashCause.OOM_KILLED: "Increase memory limits. See guides/02_oomkilled/",
@@ -177,7 +180,7 @@ def main() -> None:
         CrashCause.APP_ERROR: "Check logs: kubectl logs <pod> -n <ns> --previous",
         CrashCause.UNKNOWN: "Run: kubectl logs <pod> -n <ns> --previous for details.",
     }
-    print(f"Suggested action: {suggestions[cause]}")
+    print(f"Suggested action: {suggestions[cause]}")  # noqa: T201
 
 
 if __name__ == "__main__":
