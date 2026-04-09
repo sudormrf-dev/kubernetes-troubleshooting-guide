@@ -47,10 +47,10 @@ _FINALIZERS_CMD = (
 
 _REMEDIATION: dict[PodErrorState, str] = {
     PodErrorState.CRASH_LOOP: (
-        "Run: python guides/01_crashloopbackoff/diagnosis_script.py --pod <name>"
+        "Run: python guides/crashloopbackoff/diagnosis_script.py --pod <name>"
     ),
     PodErrorState.OOM_KILLED: (
-        "Run: python guides/02_oomkilled/limits_calculator.py --observed-mb <usage>"
+        "Run: python guides/oomkilled/limits_calculator.py --observed-mb <usage>"
     ),
     PodErrorState.IMAGE_PULL: "Verify image tag and imagePullSecrets.",
     PodErrorState.PENDING: "Check node resources and PVC binding.",

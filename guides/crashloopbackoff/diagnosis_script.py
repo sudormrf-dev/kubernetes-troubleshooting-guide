@@ -96,7 +96,7 @@ def parse_crash_cause(describe_output: str) -> CrashCause:  # noqa: PLR0911
     if "liveness probe failed" in text or "readiness probe failed" in text:
         return CrashCause.LIVENESS_PROBE
 
-    # Permission errors -- exit code 126 (not executable) or 128 (invalid exit code)
+    # Permission errors -- exit code 126 (command not executable / permission denied)
     # or explicit permission denied messages
     if any(
         kw in text
@@ -171,7 +171,7 @@ def main() -> None:
     print(f"Diagnosed cause for pod '{args.pod}': {cause.name}")  # noqa: T201
 
     suggestions = {
-        CrashCause.OOM_KILLED: "Increase memory limits. See guides/02_oomkilled/",
+        CrashCause.OOM_KILLED: "Increase memory limits. See guides/oomkilled/",
         CrashCause.CONFIG_ERROR: "Check ConfigMaps and environment variables.",
         CrashCause.MISSING_SECRET: "Verify secrets exist: kubectl get secrets -n <ns>",
         CrashCause.LIVENESS_PROBE: "Increase initialDelaySeconds or fix the probe endpoint.",
